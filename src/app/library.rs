@@ -104,26 +104,45 @@ impl super::App {
 
     /// Ask for a folder and switch to it as the game library.
     pub(super) fn switch_library(&mut self) {
-        let Some(dir) = rfd::FileDialog::new().set_title("选择游戏库").pick_folder() else {
-            return;
-        };
-        self.set_library_root(dir);
+        #[cfg(target_os = "linux")]
+        {
+            if self.pending_dialog.is_none() {
+                self.pending_dialog = Some(dialogs::library_folder_dialog());
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let Some(dir) = rfd::FileDialog::new().set_title("选择游戏库").pick_folder()
+            else {
+                return;
+            };
+            self.set_library_root(dir);
+        }
     }
 
     /// Ask for ROM files and add them to the library.
     pub(super) fn add_games_dialog(&mut self) {
-        let extensions: Vec<&str> = cgb_libretro::SYSTEMS
-            .iter()
-            .flat_map(|system| system.extensions().iter().copied())
-            .collect();
-        let Some(paths) = rfd::FileDialog::new()
-            .set_title("选择游戏")
-            .add_filter("ROM", &extensions)
-            .pick_files()
-        else {
-            return;
-        };
-        self.add_game_paths(paths);
+        #[cfg(target_os = "linux")]
+        {
+            if self.pending_dialog.is_none() {
+                self.pending_dialog = Some(dialogs::add_games_dialog());
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let extensions: Vec<&str> = cgb_libretro::SYSTEMS
+                .iter()
+                .flat_map(|system| system.extensions().iter().copied())
+                .collect();
+            let Some(paths) = rfd::FileDialog::new()
+                .set_title("选择游戏")
+                .add_filter("ROM", &extensions)
+                .pick_files()
+            else {
+                return;
+            };
+            self.add_game_paths(paths);
+        }
     }
 
     /// Add ROM files (dropped in, or picked in the dialog) to the library.

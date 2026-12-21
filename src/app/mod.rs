@@ -46,6 +46,7 @@ use crate::session::Session;
 
 mod cheats;
 mod cores;
+mod dialogs;
 mod gamepads;
 mod helpers;
 mod input;
@@ -338,6 +339,9 @@ pub struct App {
     modifiers: Modifiers,
     /// Files dropped onto the window since the last frame.
     pending_drops: Rc<RefCell<Vec<PathBuf>>>,
+    /// A file chooser running on a worker thread (Linux), polled in `update`.
+    #[cfg(target_os = "linux")]
+    pending_dialog: Option<Receiver<dialogs::DialogOutcome>>,
     /// The viewport the mounted tree was last laid out for. A resize only
     /// forces a re-layout when this actually changes (a fullscreen transition
     /// fires many repeats).
@@ -560,6 +564,8 @@ impl App {
             assign_confirm_reset: false,
             modifiers: Modifiers::NONE,
             pending_drops: Rc::new(RefCell::new(Vec::new())),
+            #[cfg(target_os = "linux")]
+            pending_dialog: None,
             last_viewport: None,
             fullscreen_target: false,
             transition: None,
@@ -700,6 +706,8 @@ impl AppLogic for App {
 
     fn update(&mut self, ctx: &FrameContext<'_>) {
         self.poll_downloads();
+        #[cfg(target_os = "linux")]
+        self.poll_dialog();
         self.maybe_open_core_prompt();
         self.advance_frame(ctx.delta());
     }
@@ -731,6 +739,16 @@ impl AppLogic for App {
             || self.transition.is_some()
             || self.pending_fullscreen.is_some()
             || self.download_rx.is_some()
+            || {
+                #[cfg(target_os = "linux")]
+                {
+                    self.pending_dialog.is_some()
+                }
+                #[cfg(not(target_os = "linux"))]
+                {
+                    false
+                }
+            }
             || self.assign_overlay.is_some()
             || self.ui.overlays_animating()
             || self

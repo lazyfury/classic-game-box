@@ -25,13 +25,27 @@ impl super::App {
             self.dirty = true;
             return;
         };
-        let Some(file) = rfd::FileDialog::new()
-            .set_title("导入金手指 (.cht)")
-            .add_filter("Cheat", &["cht"])
-            .pick_file()
-        else {
-            return;
-        };
+        #[cfg(target_os = "linux")]
+        {
+            if self.pending_dialog.is_none() {
+                self.pending_dialog = Some(dialogs::import_cheats_dialog(path));
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let Some(file) = rfd::FileDialog::new()
+                .set_title("导入金手指 (.cht)")
+                .add_filter("Cheat", &["cht"])
+                .pick_file()
+            else {
+                return;
+            };
+            self.apply_cheat_file(&path, file);
+        }
+    }
+
+    /// Read a chosen `.cht` file into the running game's cheat list.
+    pub(super) fn apply_cheat_file(&mut self, path: &Path, file: PathBuf) {
         let Ok(text) = std::fs::read_to_string(&file) else {
             self.model
                 .set_status("读取金手指文件失败".to_string(), StatusKind::Error);
@@ -47,7 +61,7 @@ impl super::App {
         }
         let count = cheats.len();
         self.cheats = cheats;
-        let _ = crate::library::save_cheats(&path, &self.cheats);
+        let _ = crate::library::save_cheats(path, &self.cheats);
         if let Some(session) = self.session.as_ref() {
             session.apply_cheats(&self.cheats);
         }

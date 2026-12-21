@@ -22,6 +22,18 @@ repository = "https://github.com/lazyfury/classic-game-box"
 # host links. Both build from the same crate.
 crate-type = ["lib", "staticlib"]
 
+[[bin]]
+# Native Linux desktop host (winit + wgpu). Built with:
+#   cargo build --release --features winit-host
+name = "classic-game-box"
+path = "src/bin/classic-game-box.rs"
+required-features = ["winit-host"]
+
+[features]
+# Optional winit-based desktop host for Linux (the shipped macOS/Windows hosts
+# use their own native shells and do not need it).
+winit-host = ["dep:igui_winit", "dep:winit"]
+
 [lints]
 workspace = true
 
@@ -38,6 +50,8 @@ igui_svg.workspace = true
 igui_scene.workspace = true
 igui_core.workspace = true
 rfd.workspace = true
+igui_winit = { workspace = true, optional = true }
+winit = { version = "0.30", optional = true }
 
 # Core manifest + catalog + runtime downloader (src/cores/).
 serde = { workspace = true }
@@ -71,6 +85,13 @@ arboard = "3"
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true
 
+# rfd is declared with `default-features = false` for the macOS (objc2) host;
+# Linux needs an explicit backend. xdg-portal is the desktop-native one.
+[target.'cfg(target_os = "linux")'.dependencies]
+rfd = { workspace = true, features = ["xdg-portal", "async-std"] }
+# Drives rfd's async portal dialog on a worker thread (src/app/dialogs.rs).
+pollster = "0.4"
+
 # The headless UI benchmark (`benches/ui.rs`) uses igui's measurement harness.
 [dev-dependencies]
 igui = { workspace = true, features = ["bench"] }
@@ -92,6 +113,7 @@ igui = { git = "https://github.com/lazyfury/igui", tag = "v0.3.1", default-featu
 igui_svg = { git = "https://github.com/lazyfury/igui", tag = "v0.3.1" }
 igui_core = { git = "https://github.com/lazyfury/igui", tag = "v0.3.1" }
 igui_scene = { git = "https://github.com/lazyfury/igui", tag = "v0.3.1" }
+igui_winit = { git = "https://github.com/lazyfury/igui", tag = "v0.3.1" }
 
 cgb-libretro = { path = "crates/cgb-libretro" }
 
