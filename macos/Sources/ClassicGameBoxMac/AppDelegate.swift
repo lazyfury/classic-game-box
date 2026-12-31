@@ -14,7 +14,7 @@ import CGBNative
 import Metal
 import QuartzCore
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let options: LaunchOptions
     private let gamepads = Gamepads()
     private var window: NSWindow?
@@ -59,6 +59,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.contentMinSize = NSSize(width: 960, height: 600)
         window.contentView = view
         window.acceptsMouseMovedEvents = true
+        // Programmatic NSWindows default to `isReleasedWhenClosed = true`, which
+        // leaves our strong `window` property dangling after the user clicks the
+        // close button; a pending frame timer then crashes in `syncFullscreen`.
+        window.isReleasedWhenClosed = false
+        window.delegate = self
         window.center()
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(view)
@@ -109,7 +114,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
+    /// Stop all frame drivers and tear down the Rust host as soon as the window
+    /// closes, before AppKit finishes terminating the process. This prevents a
+    /// pending frame callback from touching a closed window, and lets the host
+    /// drop its Metal surface while the view/layer are still alive.
+    func windowWillClose(_ notification: Notification) {
+        stopDrivers()
+        if let app {
+            cgb_host_destroy(app)
+            self.app = nil
+        }
+        view?.app = nil
+        gamepads.app = nil
+        window = nil
+    }
+
+    private func stopDrivers() {
         if let eventMonitor {
             NSEvent.removeMonitor(eventMonitor)
             self.eventMonitor = nil
@@ -120,6 +140,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         timer = nil
         inputTimer?.invalidate()
         inputTimer = nil
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        stopDrivers()
         // The wgpu surface borrows the CAMetalLayer, so the Rust app must be
         // torn down while `view` (and its layer) is still alive. `view` is
         // released only after this method returns.
